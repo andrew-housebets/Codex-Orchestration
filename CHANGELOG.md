@@ -1,6 +1,53 @@
 # Changelog
 
-## 0.9.3 — Unreleased
+## 0.10.0 — Unreleased
+
+- Add `Designer: Kimi K3 CLI` as a distinct first-party Kimi Code subscription
+  route while preserving bare `Designer: Kimi K3` as the existing OpenRouter
+  lifecycle.
+- Pin Kimi Code CLI 0.29.2, `kimi-code/k3`, and `max`; isolate each call in a
+  temporary home and empty workspace with an explicit `tools: []` agent, empty
+  skills, no telemetry/update/cron, no retry, bounded stream JSON, and no durable
+  session.
+- Fail closed unless the Kimi request trace contains one exact K3 request and a
+  referenced empty tool snapshot. Report this as request-route attestation, not
+  provider-confirmed runtime identity, and add malformed, drift, redaction,
+  cleanup, interruption, and route-substitution regressions plus a dedicated
+  threat model. Read-only status reports OAuth presence but keeps authentication
+  and local readiness unverified because CLI 0.29.2 has no non-billable auth probe.
+  Session-tree validation rejects hidden traces and symlinked parents, while
+  no-reap exit observation prevents process-group ID reuse before cleanup. All
+  probes use the empty isolated workspace, status does not claim request-route
+  evidence, and strict JSON parsing rejects non-finite constants and duplicate
+  keys. Accept only the audited initial `turnStep` while rejecting retry,
+  dropped-context, and multi-message request metadata; validate one exact Kimi
+  request and tool snapshot with their real timestamps inside the normal bounded
+  append-only lifecycle journal, allowlist normal lifecycle record types and exact
+  journal metadata, reject recursive retry/compaction/provider/LLM/tool markers,
+  publish volatile ownership markers only after acquiring the lifetime lock, and
+  bind all standard child temporary paths to the verified tmpfs operation root.
+  Copy OAuth into an opaque memfd rather than exposing a live-source
+  descriptor; seal every source snapshot read-only and use an inode-validated
+  atomic exchange for a valid materialized invoke refresh after source and route
+  validation, with exchange capability checked before credential access. Seal config and agent bytes,
+  pass a non-writable opened-then-unlinked empty skills directory, lazily load the Linux-only
+  adapter so Claude subscription routes remain portable, cap trace bytes and record
+  counts, traverse trace state through no-follow descriptors, execute an immutable
+  CLI snapshot even when the owner-installed source is writable, use nonblocking
+  source opens to reject raced FIFOs, hash the displaced credential before unlink,
+  revalidate live OAuth identity and content immediately before the billable call,
+  reject shared-writable executables, bind the direct child to adapter lifetime with
+  Linux parent-death signaling, probe exchange support on the OAuth filesystem,
+  bind and lock the prechecked credential directory before opening OAuth, recover
+  only exact safe deterministic refresh staging during a writable invoke, require
+  verified tmpfs for all isolated Kimi state, recover only unlocked exactly marked
+  volatile leftovers on status or invoke, keep status away from live-credential
+  mutation, bound stdin acquisition through EOF, reject NUL-bearing packets,
+  recover volatile state before resolving the user home or installed CLI, bind
+  child lifetime to the original adapter with pidfd plus parent-death signaling,
+  reject hidden request traces, omit unverified publisher identity from status,
+  require integer-valued exact trace budgets, and validate the workspace around
+  the model call.
 
 - Raise the bounded Advisor approval loop from five to eight reviews while
   preserving immediate approval exit and fail-closed plan, ledger, and

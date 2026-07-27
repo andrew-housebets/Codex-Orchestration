@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import importlib.util
-from pathlib import Path
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
-
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "plugins/codex-orchestration/skills/codex-orchestration/scripts"
@@ -32,6 +33,11 @@ class ExternalSubscriptionTests(unittest.TestCase):
         )
         self.assertEqual(opus["name"], "Claude Opus 5")
         self.assertEqual(opus_effort, "xhigh")
+        kimi, kimi_effort = SUBSCRIPTION.validate_route(
+            "kimi-code", "k3", "auto", "design_handoff"
+        )
+        self.assertEqual(kimi["subscription_adapter"]["module"], "kimi_code_designer")
+        self.assertEqual(kimi_effort, "max")
         for values in (
             ("unknown", "claude-fable-5", "high", "create_plan"),
             ("claude-fable", "claude-other", "high", "create_plan"),
@@ -39,46 +45,118 @@ class ExternalSubscriptionTests(unittest.TestCase):
             ("claude-opus", "claude-fable-5", "high", "create_plan"),
             ("claude-fable", "claude-fable-5", "extreme", "create_plan"),
             ("claude-fable", "claude-fable-5", "high", "general_prompt"),
+            ("kimi-code", "k3", "high", "design_handoff"),
+            ("kimi-code", "k3", "max", "review_plan"),
+            ("kimi-code", "kimi-code/k3", "max", "design_handoff"),
         ):
-            with self.subTest(values=values):
-                with self.assertRaises(
-                    (SUBSCRIPTION.SubscriptionAdapterError, ValueError)
-                ):
-                    SUBSCRIPTION.validate_route(*values)
+            with (
+                self.subTest(values=values),
+                self.assertRaises((SUBSCRIPTION.SubscriptionAdapterError, ValueError)),
+            ):
+                SUBSCRIPTION.validate_route(*values)
 
     def test_status_reuses_first_party_auth_without_a_model_call(self) -> None:
-        with mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp,
-            "load_fable_route",
-            return_value={"model": "claude-fable-5", "effort": "high"},
-        ), mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp,
-            "resolve_claude",
-            return_value=Path("/trusted/claude"),
-        ), mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp,
-            "check_claude_auth",
-            return_value={"auth_method": "claude.ai", "api_provider": "firstParty"},
+        with (
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "load_fable_route",
+                return_value={"model": "claude-fable-5", "effort": "high"},
+            ),
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "resolve_claude",
+                return_value=Path("/trusted/claude"),
+            ),
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "check_claude_auth",
+                return_value={"auth_method": "claude.ai", "api_provider": "firstParty"},
+            ),
         ):
             result = SUBSCRIPTION.status()
         self.assertFalse(result["model_call"])
         self.assertEqual(result["auth"], "claude.ai")
         self.assertEqual(result["runtime_identity"], "cli_metadata")
 
-    def test_invoke_preserves_existing_no_tools_bridge_and_runtime_identity(self) -> None:
+    def test_kimi_status_uses_only_the_sealed_designer_adapter(self) -> None:
+        expected = {
+            "provider": "managed:kimi-code",
+            "model": "k3",
+            "effort": "max",
+            "seat": "designer",
+            "runtime_identity": "unverified",
+            "runtime_model_confirmed": False,
+            "model_call": False,
+        }
+        adapter = SimpleNamespace(status=mock.Mock(return_value=expected))
+        with mock.patch.object(
+            SUBSCRIPTION, "_load_kimi_adapter", return_value=adapter
+        ):
+            result = SUBSCRIPTION.status(
+                provider_id="kimi-code",
+                model="k3",
+                effort="auto",
+                seat="designer",
+            )
+        self.assertIs(result, expected)
+        adapter.status.assert_called_once_with()
+
+    def test_claude_routes_do_not_import_the_linux_only_kimi_adapter(self) -> None:
+        self.assertNotIn("kimi_code_designer", SUBSCRIPTION.__dict__)
+        with (
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "load_fable_route",
+                return_value={"model": "claude-fable-5", "effort": "high"},
+            ),
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "resolve_claude",
+                return_value=Path("/trusted/claude"),
+            ),
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "check_claude_auth",
+                return_value={"auth_method": "claude.ai"},
+            ),
+            mock.patch.object(SUBSCRIPTION, "_load_kimi_adapter") as load_kimi_adapter,
+        ):
+            result = SUBSCRIPTION.status()
+        self.assertEqual(result["model"], "claude-fable-5")
+        load_kimi_adapter.assert_not_called()
+
+    def test_kimi_adapter_load_is_anchored_to_the_packaged_script(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            shadow = Path(directory) / "kimi_code_designer.py"
+            shadow.write_text("raise RuntimeError('ambient shadow loaded')\n")
+            with mock.patch.object(
+                SUBSCRIPTION.sys,
+                "path",
+                [str(shadow.parent), *SUBSCRIPTION.sys.path],
+            ):
+                adapter = SUBSCRIPTION._load_kimi_adapter()
+        expected = (SCRIPTS / "kimi_code_designer.py").resolve()
+        self.assertEqual(Path(adapter.__file__).resolve(), expected)
+
+    def test_invoke_preserves_existing_no_tools_bridge_and_runtime_identity(
+        self,
+    ) -> None:
         expected = {
             "model": "claude-fable-5",
             "effort": "high",
             "used_models": ["claude-fable-5"],
             "signal": "PLAN_DRAFT",
         }
-        with mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp,
-            "load_fable_route",
-            return_value={"model": "claude-fable-5", "effort": "high"},
-        ), mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp, "create_plan", return_value=expected
-        ) as create:
+        with (
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "load_fable_route",
+                return_value={"model": "claude-fable-5", "effort": "high"},
+            ),
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp, "create_plan", return_value=expected
+            ) as create,
+        ):
             result = SUBSCRIPTION.invoke(
                 "create_plan", {"packet": "bounded planning packet"}
             )
@@ -98,14 +176,18 @@ class ExternalSubscriptionTests(unittest.TestCase):
                 ],
                 "signal": "PLAN_DRAFT",
             }
-            with self.subTest(primary=primary), mock.patch.object(
-                SUBSCRIPTION.fable_advisor_mcp,
-                "load_fable_route",
-                return_value={"model": "claude-fable-5", "effort": "high"},
-            ), mock.patch.object(
-                SUBSCRIPTION.fable_advisor_mcp,
-                "create_plan",
-                return_value=expected,
+            with (
+                self.subTest(primary=primary),
+                mock.patch.object(
+                    SUBSCRIPTION.fable_advisor_mcp,
+                    "load_fable_route",
+                    return_value={"model": "claude-fable-5", "effort": "high"},
+                ),
+                mock.patch.object(
+                    SUBSCRIPTION.fable_advisor_mcp,
+                    "create_plan",
+                    return_value=expected,
+                ),
             ):
                 self.assertIs(
                     SUBSCRIPTION.invoke(
@@ -115,27 +197,26 @@ class ExternalSubscriptionTests(unittest.TestCase):
                 )
 
     def test_argument_shape_and_runtime_metadata_fail_closed(self) -> None:
-        with self.assertRaisesRegex(
-            SUBSCRIPTION.SubscriptionAdapterError, "arguments"
-        ):
+        with self.assertRaisesRegex(SUBSCRIPTION.SubscriptionAdapterError, "arguments"):
             SUBSCRIPTION.invoke("create_plan", {"prompt": "wrong key"})
-        with mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp,
-            "load_fable_route",
-            return_value={"model": "claude-fable-5", "effort": "high"},
-        ), mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp,
-            "create_plan",
-            return_value={
-                "model": "claude-fable-5",
-                "effort": "high",
-                "used_models": [],
-            },
+        with (
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "load_fable_route",
+                return_value={"model": "claude-fable-5", "effort": "high"},
+            ),
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "create_plan",
+                return_value={
+                    "model": "claude-fable-5",
+                    "effort": "high",
+                    "used_models": [],
+                },
+            ),
+            self.assertRaisesRegex(SUBSCRIPTION.SubscriptionAdapterError, "metadata"),
         ):
-            with self.assertRaisesRegex(
-                SUBSCRIPTION.SubscriptionAdapterError, "metadata"
-            ):
-                SUBSCRIPTION.invoke("create_plan", {"packet": "bounded"})
+            SUBSCRIPTION.invoke("create_plan", {"packet": "bounded"})
 
     def test_opus_dispatch_checks_route_before_invocation(self) -> None:
         expected = {
@@ -144,15 +225,18 @@ class ExternalSubscriptionTests(unittest.TestCase):
             "used_models": ["claude-opus-5"],
             "decision": "PLAN_APPROVED",
         }
-        with mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp,
-            "load_fable_route",
-            return_value={"model": "claude-opus-5", "effort": "xhigh"},
-        ), mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp,
-            "review_plan",
-            return_value=expected,
-        ) as review:
+        with (
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "load_fable_route",
+                return_value={"model": "claude-opus-5", "effort": "xhigh"},
+            ),
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "review_plan",
+                return_value=expected,
+            ) as review,
+        ):
             result = SUBSCRIPTION.invoke(
                 "review_plan",
                 {"packet": "bounded"},
@@ -163,13 +247,14 @@ class ExternalSubscriptionTests(unittest.TestCase):
         self.assertIs(result, expected)
         review.assert_called_once_with(packet="bounded")
 
-        with mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp,
-            "load_fable_route",
-            return_value={"model": "claude-fable-5", "effort": "high"},
-        ), mock.patch.object(
-            SUBSCRIPTION.fable_advisor_mcp, "review_plan"
-        ) as review:
+        with (
+            mock.patch.object(
+                SUBSCRIPTION.fable_advisor_mcp,
+                "load_fable_route",
+                return_value={"model": "claude-fable-5", "effort": "high"},
+            ),
+            mock.patch.object(SUBSCRIPTION.fable_advisor_mcp, "review_plan") as review,
+        ):
             with self.assertRaisesRegex(
                 SUBSCRIPTION.SubscriptionAdapterError, "differs"
             ):
@@ -245,6 +330,57 @@ class ExternalSubscriptionTests(unittest.TestCase):
         self.assertIs(revise_result, revised)
         create.assert_called_once_with(packet="bounded planning packet")
         revise.assert_called_once_with(**revision_arguments)
+
+    def test_kimi_design_handoff_preserves_request_route_attestation_boundary(
+        self,
+    ) -> None:
+        expected = {
+            "provider": "managed:kimi-code",
+            "model": "k3",
+            "effort": "max",
+            "design_handoff": "Implementation-ready design specification",
+            "runtime_identity": "request_route_attestation",
+            "runtime_model_confirmed": False,
+        }
+        adapter = SimpleNamespace(invoke=mock.Mock(return_value=expected))
+        with mock.patch.object(
+            SUBSCRIPTION, "_load_kimi_adapter", return_value=adapter
+        ):
+            result = SUBSCRIPTION.invoke(
+                "design_handoff",
+                {"packet": "bounded design packet"},
+                provider_id="kimi-code",
+                model="k3",
+                effort="max",
+            )
+        self.assertIs(result, expected)
+        adapter.invoke.assert_called_once_with("bounded design packet")
+
+        for mutation in (
+            {"model": "other"},
+            {"effort": "high"},
+            {"runtime_model_confirmed": True},
+            {"design_handoff": ""},
+        ):
+            invalid = dict(expected)
+            invalid.update(mutation)
+            invalid_adapter = SimpleNamespace(invoke=mock.Mock(return_value=invalid))
+            with (
+                self.subTest(mutation=mutation),
+                mock.patch.object(
+                    SUBSCRIPTION,
+                    "_load_kimi_adapter",
+                    return_value=invalid_adapter,
+                ),
+                self.assertRaises(SUBSCRIPTION.SubscriptionAdapterError),
+            ):
+                SUBSCRIPTION.invoke(
+                    "design_handoff",
+                    {"packet": "bounded design packet"},
+                    provider_id="kimi-code",
+                    model="k3",
+                    effort="max",
+                )
 
 
 if __name__ == "__main__":

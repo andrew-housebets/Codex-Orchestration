@@ -303,6 +303,7 @@ class PreflightTests(unittest.TestCase):
             f"tests.{path.stem}"
             for path in (REPO_ROOT / "tests").glob("test_external_*.py")
         }
+        expected.add("tests.test_kimi_code_designer")
         self.assertTrue(expected)
         observed = {module for batch in captured for module in batch}
         self.assertTrue(expected.issubset(observed))

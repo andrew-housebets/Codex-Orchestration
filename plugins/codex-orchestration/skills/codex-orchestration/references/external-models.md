@@ -11,9 +11,10 @@ Only two lanes are accepted:
 
 1. A bundled, reviewed native provider manifest using HTTPS and the Responses API,
    plus command-backed authentication and provider-pinned personal custom agents.
-2. A bundled, reviewed first-party subscription CLI adapter. Claude Fable 5 is the
-   only adapter in this lane and retains its no-tools, no-session-persistence,
-   first-party-login, runtime-metadata bridge.
+2. A bundled, reviewed first-party subscription CLI adapter. Claude Fable 5 and
+   Claude Opus 5 share one Planner/Advisor bridge. Kimi K3 CLI is a separate,
+   Designer-only adapter with first-party OAuth, an isolated temporary session,
+   no tools, and exact request-route trace validation.
 
 An arbitrary URL, model ID, effort, shell command, project-local helper, or generic
 subscription CLI is not a provider. Additions require code review, exact schemas,
@@ -64,6 +65,67 @@ Model roles on that provider until `ready` succeeds or the staged role is discon
 native GPT routes, the root model, chats, and sessions remain untouched. Clean
 preparation may add the exact audited OpenRouter provider entry when absent, but it
 never modifies, replaces, or removes a pre-existing provider entry.
+
+`Designer: Kimi K3 CLI` is deliberately different. It selects subscription
+provider `kimi-code`, exact CLI model `k3` through alias `kimi-code/k3`, effort
+`max`, and operation `design_handoff`. It never enters the native provider
+lifecycle, creates a custom agent, or falls back to OpenRouter. Bare `Designer:
+Kimi K3` retains the OpenRouter behavior above for backward compatibility.
+
+For Kimi Code, run packaged `kimi_code_designer.py status` first. Status pins the
+official per-user executable, requires audited version 0.29.2 and its exact
+controls, validates the first-party managed OAuth route and the bounded private
+credential schema without printing credential content, and makes no model call.
+Kimi Code 0.29.2 exposes no non-billable login-status command, so status reports
+OAuth and runtime identity unverified and does not claim local readiness or route
+attestation; only a user-requested invoke can prove that the credentials are
+currently usable. Every capability and provider probe also runs from the same empty
+isolated workspace used for invocation and receives an immutable anonymous
+credential snapshot. The sealed adapter currently requires Linux so it can copy the exact
+attested executable bytes into a kernel-sealed immutable `memfd`, traverse trace
+state through no-follow descriptors, and contain every subprocess group; other
+hosts fail before credential access. An
+actual requested design handoff is sent on stdin to `kimi_code_designer.py invoke`;
+that call may consume the user's Kimi Code subscription allowance.
+
+Invoke creates a private verified tmpfs Kimi home, OS home, empty workspace, and a
+non-writable, opened-then-unlinked empty skills directory. Exact config and tool-free Designer
+agent bytes are immutable sealed memfds. The live OAuth file is schema-validated
+and copied into a separate anonymous memfd, so `/proc/self/fd` and `..` cannot
+reveal the live path or Kimi home. Status seals that snapshot read-only; invoke may
+use the same sealed read-only source snapshot. Kimi's audited atomic writer may
+materialize a bounded replacement in the isolated directory; the adapter exchanges
+that valid change only after the unchanged source, directory, route, output, and
+trace all pass validation. It validates the displaced source inode, rolls back a
+raced exchange, and preflights exchange support before credential access.
+Invoke pins `kimi-code/k3` and `max`, disables telemetry, updates,
+cron, background survival, and retries, and accepts only one bounded assistant
+stream event. `TMPDIR`, `TMP`, and `TEMP` all point to a private directory inside
+the verified tmpfs operation root. It then requires
+one `llm.request` for provider `kimi`, model `k3`, alias `kimi-code/k3`, effort
+`max`, first turn/step `0.1`, the audited OpenAI-compatible wire protocol, and one
+referenced empty `llm.tools_snapshot`; both attested records require the CLI's
+integer millisecond timestamp. Ordinary bounded lifecycle records in the
+append-only journal are accepted only from the audited record-type allowlist with
+valid journal metadata and timestamps; recursive retry, compaction, provider,
+LLM, or tool markers fail closed. Any tool activity, unsafe `llm.*` metadata,
+additional request, retry metadata, duplicate JSON key, malformed output, trace drift, changed executable, timeout, or
+unsafe path fails closed. The whole temporary home, including the resumable session
+Kimi normally writes, is deleted before the adapter returns. A later status or invoke
+removes only unlocked, exactly marked volatile leftovers from an abrupt prior exit.
+Status never mutates the live credentials directory. Invoke stdin must close within
+the fixed packet-read deadline, and NUL-containing packets fail before launch.
+Volatile recovery precedes user-home and installed-CLI resolution. Each subprocess
+also receives a pre-exec pidfd check for the original adapter process in addition
+to the Linux parent-death signal, so numeric PID reuse cannot satisfy the lifetime
+check. Hidden `.wire.jsonl` traces fail as ambiguous rather than being ignored.
+The adapter acquires each volatile directory's lifetime lock before publishing its
+ownership marker, so concurrent recovery cannot mistake initialization for a crash.
+
+The request trace proves what the audited CLI prepared for transport. It is not
+provider-confirmed runtime identity, so Kimi CLI results report
+`request_route_attestation` and `runtime_model_confirmed: false`, never
+`USED_CONFIRMED`.
 
 ## Preview-first setup
 

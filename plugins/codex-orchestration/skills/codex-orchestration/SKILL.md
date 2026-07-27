@@ -24,6 +24,7 @@ $codex-orchestration:codex-orchestration setup planner: Claude Fable 5 High, adv
 $codex-orchestration:codex-orchestration setup advisor: Claude Opus 5 XHigh, executor: GPT-5.6 Luna Extra High
 $codex-orchestration:codex-orchestration setup designer: GPT-5.6 Sol High, executor: GPT-5.6 Luna Extra High
 $codex-orchestration:codex-orchestration Planner: Claude Fable 5 High, Designer: Kimi K3
+$codex-orchestration:codex-orchestration Planner: Claude Fable 5 High, Designer: Kimi K3 CLI
 $codex-orchestration:codex-orchestration --update
 $codex-orchestration:codex-orchestration create project role: researcher
 $codex-orchestration:codex-orchestration create personal roles: researcher, writer, reviewer
@@ -36,6 +37,7 @@ $codex-orchestration:codex-orchestration remove custom roles personally
 $codex-orchestration:codex-orchestration executor: GPT-5.6 Terra high — <one task only>
 is Kimi available to use as Designer?
 can I use Kimi K3 for design?
+can I use my Kimi Code subscription for design?
 ```
 
 Implicit invocation is discovery, not mutation authority. A natural-language
@@ -216,6 +218,31 @@ model `moonshotai/kimi-k3`, and effort `max`; an omitted or `auto` effort also m
 name mapping, not permission to guess model IDs or accept fuzzy, dated, or `latest`
 aliases.
 
+Keep the first-party subscription route distinct: normalize `Designer: Kimi K3
+CLI`, case-insensitively, to the sealed subscription provider `kimi-code`, model
+`k3`, operation `design_handoff`, and effort `max`. Omitted or `auto` also means
+`max`; reject every other effort. Never reinterpret bare `Kimi K3` as the CLI
+route, and never silently fall back between Kimi Code and OpenRouter. For this
+CLI label, run the packaged `kimi_code_designer.py status` command first. Kimi
+Code 0.29.2 has no non-billable login-status command, so status attests only the
+CLI, sealed provider binding, and private OAuth-file presence; it must report
+authentication and runtime identity unverified and must not claim local readiness
+or request-route attestation. If the user also
+requested actual Designer work, pass the bounded design packet on stdin to
+`kimi_code_designer.py invoke`; that requested call is the only route/authentication
+verification. Do not use `external_configurator.py`, native
+`agents.spawn_agent`, or the OpenRouter lifecycle for this route. Status is
+read-only and makes no model call. Invoke may consume the user's Kimi Code
+subscription allowance, so run it only when the user requested actual Designer
+work, not for discovery or setup-only status. This sealed adapter currently
+requires Linux for an immutable sealed executable snapshot, descriptor-relative
+trace traversal, and process-group cleanup; other hosts fail closed before
+credential access. Status gives the CLI an opaque, immutable OAuth memfd snapshot;
+invoke uses the same immutable source snapshot and may atomically reconcile only a
+valid refresh materialized in its isolated directory after the live source and
+complete route evidence remain unchanged. Atomic-publication support is checked
+before credential access or a billable handoff.
+
 An external Designer is not a native direct-model Designer: never pass it to `--designer-model`,
 the root-provider model catalog, or the persistent routing schema; always inspect `external status` first and compare the requested role, provider,
 model, and effort with the strict registry result. Then follow exactly one state:
@@ -303,11 +330,16 @@ or ambiguous data for manual recovery. An intentionally replaced user helper may
 accepted only through preview/apply `trust-helper` at the same absolute path, which
 clears qualification and requires authentication plus Gate 0 again.
 
-Claude Fable 5 and Claude Opus 5 are the sealed first-party subscription adapters.
-They use only the Planner/Advisor MCP operations and existing first-party login,
-no-tools, no-session-persistence, runtime-model-metadata contract. Do not route
-them through the native External Model provider configurator and do not generalize
-their adapter to arbitrary CLIs.
+Claude Fable 5 and Claude Opus 5 are sealed first-party subscription adapters for
+Planner/Advisor MCP operations. Kimi K3 CLI is a separate sealed first-party
+subscription adapter only for Designer `design_handoff`. It requires Kimi Code
+CLI 0.29.2, the exact managed `kimi-code/k3` alias at `max`, an isolated temporary
+home and workspace, an explicit `tools: []` agent, empty skills, bounded stream
+JSON, and one matching request trace with an empty tool snapshot. The temporary
+session is deleted after the call. Its trace attests the requested route and wire
+protocol, not provider-confirmed runtime identity. Do not route any subscription
+adapter through the native External Model configurator or generalize one into
+arbitrary CLI execution.
 
 ## Create arbitrary custom roles
 
@@ -703,5 +735,6 @@ Never call that 65% fewer raw tokens, a guaranteed five-hour or weekly-limit sav
 - `scripts/external_configurator.py`: preview-first External Model provider, Gate 0, role, status, recovery, and removal lifecycle.
 - `scripts/external_auth_helper.py`: stable OS credential-store reader for documented command-backed provider auth.
 - `scripts/external_subscription.py`: sealed dispatch through the bundled Claude subscription bridge.
+- `scripts/kimi_code_designer.py`: sealed Kimi Code 0.29.2 Designer status and tool-free design-handoff invocation.
 - [providers-and-models.md](references/providers-and-models.md): detailed capability, provider, compatibility, persistence, and usage boundaries.
 - [external-models.md](references/external-models.md): External Model trust lanes, lifecycle, commands, secret handling, Kimi status, and adapter-extension contract.

@@ -28,6 +28,7 @@ These facts were source-checked and runtime-tested on July 10, 2026. Always capa
 | `multi_agent_mode_hint_text` | Replaces the default proactive/explicit mode hint and is sent to root and child tasks | Must contain both root and child boundaries. |
 | Claude Fable 5 MCP route | Root-directed `create_plan`, `revise_plan`, and `review_plan` tools invoke the authenticated Claude Code CLI headlessly with no model tools | Built-in cross-provider Planner or Advisor exception; current MCP requests do not provide caller identity, so caller isolation is policy-enforced. |
 | Claude Opus 5 MCP route | Uses the same bounded compatibility launchers with exact model `claude-opus-5` and Claude Code 2.1.219+ | Sealed cross-provider Planner or Advisor; at most one bundled Claude subscription seat may be active. |
+| Kimi K3 CLI route | Official Kimi Code CLI 0.29.2 with first-party OAuth, alias `kimi-code/k3`, `max`, explicit `tools: []`, isolated temporary state, and exact request trace | Sealed Designer-only `design_handoff`; request-route attestation is not provider-confirmed runtime identity. |
 | `fork_turns` default | `all` | Different model/effort/role overrides are rejected unless the call uses `none` or a positive partial fork. |
 | Effective concurrency | Determined by the active Codex version and `agents.max_threads` configuration | This plugin never changes the limit or forces a worker count. |
 | Older CLI 0.142.5 | Rejects `multi_agent_mode_hint_text` as an unknown feature-table field | Never write the global native policy without checking every known shared-config client. |
@@ -256,6 +257,26 @@ reopen Codex and start a new task. Do not re-authenticate unless the fresh statu
 check itself reports authentication unavailable.
 
 The saved policy authorizes the root to call these planning tools and prohibits children from doing so. Current MCP requests provide no caller identity to the server, so that specific caller boundary is instruction-enforced, not server-authenticated. The bridge mechanically uses the same full saved-state validator as native status/repair/disable, restricts the operation surface, and runs the selected Claude model without tools or persistence.
+
+Kimi K3 CLI is a separate subscription boundary. Bare `Designer: Kimi K3`
+continues to mean the native OpenRouter manifest. The explicit `Designer: Kimi K3
+CLI` label selects only the official per-user Kimi Code 0.29.2 installation and
+its managed first-party OAuth route. The adapter reads only the bounded exact-schema
+OAuth file into an anonymous memfd, never exposes its live path or descriptor to
+the child, and never persists a Kimi session outside its private verified tmpfs home.
+Status and invoke seal that source snapshot read-only; invoke atomically reconciles
+only a validated refresh materialized in its isolated directory after source and
+route revalidation, with exchange support checked before credential access.
+Immutable config and agent memfds plus
+an opened-then-unlinked empty skills descriptor disable mutable control inputs. It
+validates duplicate-free stream JSON and the durable request trace. Because Kimi's
+trace records the prepared request rather than provider-returned runtime identity,
+the strongest honest result is route attestation, not `used and confirmed`.
+Kimi Code 0.29.2 provides no separate non-billable auth-status operation: read-only
+status can attest only private OAuth-file presence and reports authentication and
+local readiness as unverified until a user-requested handoff succeeds. It also
+reports runtime identity as unverified; request-route attestation exists only on a
+successful invoke that validates the trace.
 
 Saved state compatibility is explicit: schema 1 must carry policy version 1 and predates Fable and Planner; schema 2 must carry policy version 2 and may authorize only the historical Fable Advisor shape; schema 3 must carry policy version 3 and adds Planner; schema 4 must carry policy version 4 and adds the optional direct-model Designer route; schema 5 must carry policy version 5 and adds the Opus-only `claude_subscription` planning route while keeping Fable's legacy route shape unchanged. Schema and policy values must be actual JSON integers, not booleans or floats. Legacy state cannot contain fields introduced later; nested snapshots, scalar conversion, MCP launchers, and routes must match an emitted contract; and managed policy strings must carry the plugin marker before status, seat change, disable, or the bridge trusts them. Designer cannot use a bundled Claude route or a persistent unqualified agent name. Planner/Advisor may contain at most one bundled Claude subscription seat. Unknown extensions intentionally fail closed.
 

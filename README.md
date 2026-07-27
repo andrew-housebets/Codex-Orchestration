@@ -1,6 +1,6 @@
 # Codex Orchestration
 
-Bring models like Claude Fable 5 and Claude Opus 5 into Codex, give each model a role, and let Codex coordinate the work.
+Bring models like Claude Fable 5, Claude Opus 5, and Kimi K3 into Codex, give each model a role, and let Codex coordinate the work.
 
 ## What is it?
 
@@ -99,6 +99,12 @@ Or use Claude Opus 5 as the Advisor:
 
 ```text
 $codex-orchestration:codex-orchestration setup advisor: Claude Opus 5 XHigh, executor: GPT-5.6 Luna Extra High
+```
+
+Use a first-party Kimi Code subscription for a task-local design handoff:
+
+```text
+$codex-orchestration:codex-orchestration Planner: Claude Fable 5 High, Designer: Kimi K3 CLI, Executor: GPT-5.6 Luna Extra High — design and implement this feature
 ```
 
 After setup, start another new task and use Codex normally. The saved workflow applies automatically.
@@ -204,6 +210,36 @@ for commands, lifecycle states, extension rules, and threat boundaries.
 Fable 5 is the bundled cross-provider exception retained for compatibility;
 Opus 5 is the second sealed bundled exception added in version 0.9.0.
 
+Kimi K3 CLI is a separate sealed subscription exception available only as a
+task-local Designer. It uses the official Kimi Code CLI 0.29.2 and the user's
+first-party OAuth login, pins `kimi-code/k3` at `max`, runs with an explicit
+tool-free agent in a private verified tmpfs home and empty workspace, and deletes
+the temporary resumable session after the call. The adapter validates the CLI stream
+and exact request trace before returning the handoff. It copies the bounded OAuth
+file into an anonymous read-only sealed memfd; the child never receives the live
+path or source descriptor. During invoke, Kimi's audited atomic writer may replace
+the isolated projection with a bounded regular refresh, which the adapter can
+reconcile only after all route checks pass; publication uses an atomic exchange and
+rolls back when the displaced source inode reveals a concurrent update. Config
+and agent inputs are sealed
+memfds, and the empty skills directory is made non-writable and unlinked before
+launch. The live Kimi config and sessions remain unreachable. That trace attests the
+requested route; it is not provider-confirmed runtime model identity. The prompt
+packet must be passed to Kimi as a bounded command argument because this CLI
+version has no prompt-on-stdin control, so same-user process inspection is a
+documented residual privacy boundary. The initial sealed adapter is Linux-only so
+it can execute a kernel-sealed immutable snapshot of the exact CLI bytes, inspect
+trace state through no-follow descriptors, and contain the complete process group;
+unsupported hosts fail before OAuth access. Read-only status cannot upgrade its
+sealed OAuth snapshot; materialized refresh reconciliation is reserved for an
+actual requested handoff, and atomic-publication capability is checked before
+OAuth access. Each status or invoke also removes only unlocked, exactly marked
+volatile state left by an abruptly terminated earlier adapter operation. Invoke
+stdin must reach EOF within a fixed deadline, and embedded NUL bytes are rejected
+before subprocess construction. Volatile recovery runs before user-home and CLI
+resolution, while a Linux pidfd plus parent-death signal binds each direct child to
+the original adapter process without relying on a reusable numeric parent PID.
+
 The bundled Claude bridge starts each authentication and model subprocess with
 only a minimal platform environment. It preserves `HOME` plus canonical
 operating-system `USER` and `LOGNAME` on POSIX, or `USERPROFILE` on Windows, so
@@ -238,6 +274,7 @@ $codex-orchestration:codex-orchestration --update
 $codex-orchestration:codex-orchestration setup planner: Claude Fable 5 High, advisor: GPT-5.6 Sol High, designer: GPT-5.6 Terra High, executor: GPT-5.6 Luna Extra High
 $codex-orchestration:codex-orchestration setup advisor: Claude Opus 5 XHigh, executor: GPT-5.6 Luna Extra High
 $codex-orchestration:codex-orchestration Planner: Claude Fable 5 High, Designer: Kimi K3
+$codex-orchestration:codex-orchestration Planner: Claude Fable 5 High, Designer: Kimi K3 CLI
 $codex-orchestration:codex-orchestration disable
 ```
 
@@ -250,6 +287,14 @@ packet only on stdin; it never executes an External Model through native
 hidden authentication, separately authorized Gate 0, connection, restart, and
 readiness states and tells you the exact next action instead of calling the route
 unavailable. The seat label never authorizes credential entry or a paid probe.
+
+`Designer: Kimi K3 CLI` instead selects the first-party Kimi Code subscription
+adapter. It never prepares OpenRouter, writes Codex provider state, or silently
+falls back to the bare Kimi route. Status is read-only and makes no model call;
+because Kimi Code 0.29.2 has no non-billable login-status command, status reports
+OAuth, local readiness, and runtime identity as unverified. An actual design
+handoff can consume Kimi Code subscription allowance and is the only
+credential-usability and request-route-attestation check.
 
 `disable` restores the routing values that existed before setup. It does not delete user-owned custom roles.
 
@@ -316,6 +361,7 @@ lets the natural `Designer: Kimi K3` label enter the External Model lifecycle;
 version **0.7.2 or newer** uses the concise per-role activation confirmation;
 version **0.8.0 or newer** uses sealed direct CLI invocation for READY External
 Model roles; version **0.9.0 or newer** adds Claude Opus 5 subscription routing.
+Version **0.10.0 or newer** adds the sealed Kimi Code K3 Designer adapter.
 Confirm with
 `codex plugin list --json`, then restart Codex Desktop and start a new task.
 

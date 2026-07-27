@@ -136,6 +136,20 @@ Executor — GPT-5.6 Sol high: Activated
         self.assertIn("never modifies or removes a pre-existing provider entry", SKILL)
         self.assertIn("never modifies, replaces, or removes a pre-existing provider entry", EXTERNAL_REFERENCE)
 
+    def test_kimi_cli_designer_is_distinct_sealed_and_truthful(self) -> None:
+        self.assertIn("Designer: Kimi K3 CLI", SKILL)
+        self.assertIn("Never reinterpret bare `Kimi K3` as the CLI", SKILL)
+        self.assertIn("never silently fall back between Kimi Code and OpenRouter", SKILL)
+        self.assertIn("`kimi_code_designer.py status`", SKILL)
+        self.assertIn("`kimi_code_designer.py invoke`", SKILL)
+        self.assertIn("explicit `tools: []` agent", SKILL)
+        self.assertIn("request trace with an empty tool snapshot", SKILL)
+        self.assertIn("not provider-confirmed runtime identity", SKILL)
+        self.assertIn("may consume the user's Kimi Code\nsubscription allowance", SKILL)
+        self.assertIn("Bare `Designer:\nKimi K3` retains the OpenRouter behavior", EXTERNAL_REFERENCE)
+        self.assertIn("`runtime_model_confirmed: false`", EXTERNAL_REFERENCE)
+        self.assertIn("same-user process inspection", README)
+
     def test_natural_kimi_availability_question_uses_read_only_external_status(self) -> None:
         self.assertIn("is Kimi available to use as Designer?", SKILL)
         self.assertIn("Implicit invocation is discovery, not mutation authority", SKILL)

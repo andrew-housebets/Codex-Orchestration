@@ -132,6 +132,7 @@ class PackagingTests(unittest.TestCase):
             "tests.test_external_readiness",
             "tests.test_external_registry",
             "tests.test_external_subscription",
+            "tests.test_kimi_code_designer",
         ):
             self.assertIn(f'"{module}"', preflight)
         self.assertIn("name: analyze (python)", codeql)
@@ -255,7 +256,7 @@ class PackagingTests(unittest.TestCase):
 
         self.assertEqual(manifest["name"], "codex-orchestration")
         self.assertEqual(manifest["skills"], "./skills/")
-        self.assertEqual(manifest["version"], "0.9.3")
+        self.assertEqual(manifest["version"], "0.10.0")
         self.assertEqual(manifest["mcpServers"], "./.mcp.json")
         self.assertRegex(
             manifest["version"],
@@ -278,7 +279,7 @@ class PackagingTests(unittest.TestCase):
         self.assertFalse((SKILL_ROOT / "scripts" / "update_plugin.py").exists())
         self.assertIn("config/batchWrite", native.read_text(encoding="utf-8"))
         self.assertIn('"--repair"', native.read_text(encoding="utf-8"))
-        self.assertIn('"version": "0.9.3"', native.read_text(encoding="utf-8"))
+        self.assertIn('"version": "0.10.0"', native.read_text(encoding="utf-8"))
         self.assertIn("validate_routing_state", routing_state.read_text(encoding="utf-8"))
         self.assertIn("Standalone custom agent", custom.read_text(encoding="utf-8"))
 
@@ -294,12 +295,14 @@ class PackagingTests(unittest.TestCase):
             "external_readiness.py",
             "external_registry.py",
             "external_subscription.py",
+            "kimi_code_designer.py",
         }
         for name in required_scripts:
             self.assertTrue((scripts / name).is_file(), name)
         openrouter = json.loads((providers / "openrouter.json").read_text("utf-8"))
         fable = json.loads((providers / "claude-fable.json").read_text("utf-8"))
         opus = json.loads((providers / "claude-opus.json").read_text("utf-8"))
+        kimi = json.loads((providers / "kimi-code.json").read_text("utf-8"))
         self.assertEqual(openrouter["models"].keys(), {"moonshotai/kimi-k3"})
         self.assertEqual(openrouter["version"], 2)
         self.assertFalse(openrouter["experimental"])
@@ -315,6 +318,10 @@ class PackagingTests(unittest.TestCase):
             ["low", "medium", "high", "xhigh", "max"],
         )
         self.assertEqual(opus["subscription_adapter"]["module"], "fable_advisor_mcp")
+        self.assertEqual(kimi["models"].keys(), {"k3"})
+        self.assertEqual(kimi["models"]["k3"]["supported_efforts"], ["max"])
+        self.assertEqual(kimi["subscription_adapter"]["module"], "kimi_code_designer")
+        self.assertEqual(kimi["subscription_adapter"]["allowed_seats"], ["designer"])
         external_reference = SKILL_ROOT / "references/external-models.md"
         self.assertTrue(external_reference.is_file())
 
@@ -453,13 +460,14 @@ class PackagingTests(unittest.TestCase):
         self.assertIn("@openai/codex@0.144.1", workflow)
         smoke_text = smoke.read_text(encoding="utf-8")
         self.assertIn('OLD_VERSION = "0.5.0"', smoke_text)
-        self.assertIn('NEW_VERSION = "0.9.3"', smoke_text)
+        self.assertIn('NEW_VERSION = "0.10.0"', smoke_text)
         self.assertIn("old Advisor-only cache unexpectedly supports Planner", smoke_text)
         self.assertIn("Upgraded installed skill is missing Planner contract", smoke_text)
         self.assertIn("reused the Advisor-only 0.5.0 cache directory", smoke_text)
         self.assertIn("configure_native_routing.py", smoke_text)
         self.assertIn("configure_orchestration.py", smoke_text)
         self.assertIn("fable_advisor_mcp.py", smoke_text)
+        self.assertIn("kimi_code_designer.py", smoke_text)
         self.assertIn('"method": "initialize"', smoke_text)
         self.assertIn('"method": "tools/list"', smoke_text)
         self.assertIn('"marketplace",\n                    "upgrade"', smoke_text)

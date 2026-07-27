@@ -21,10 +21,11 @@ import external_providers as PROVIDERS  # noqa: E402
 
 
 class ExternalProviderTests(unittest.TestCase):
-    def test_bundled_openrouter_and_claude_templates_are_strict(self) -> None:
+    def test_bundled_native_and_subscription_templates_are_strict(self) -> None:
         openrouter = PROVIDERS.load_provider("openrouter")
         fable = PROVIDERS.load_provider("claude-fable")
         opus = PROVIDERS.load_provider("claude-opus")
+        kimi = PROVIDERS.load_provider("kimi-code")
         self.assertEqual(openrouter["wire_api"], "responses")
         self.assertEqual(openrouter["base_url"], "https://openrouter.ai/api/v1")
         self.assertEqual(
@@ -47,6 +48,60 @@ class ExternalProviderTests(unittest.TestCase):
             opus["models"]["claude-opus-5"]["supported_efforts"],
             ["low", "medium", "high", "xhigh", "max"],
         )
+        self.assertEqual(kimi["lane"], "subscription")
+        self.assertEqual(kimi["runtime_identity"], "conditional")
+        self.assertEqual(kimi["models"]["k3"]["supported_efforts"], ["max"])
+        self.assertEqual(
+            kimi["subscription_adapter"],
+            {
+                "module": "kimi_code_designer",
+                "allowed_seats": ["designer"],
+                "allowed_operations": ["design_handoff"],
+                "trust_strategy": "first_party_oauth_isolated_request_trace",
+            },
+        )
+
+    def test_subscription_contracts_are_exact_per_adapter(self) -> None:
+        for provider_id in ("claude-fable", "kimi-code"):
+            baseline = PROVIDERS.load_provider(provider_id)
+            mutations = (
+                ("module", "arbitrary_cli"),
+                ("allowed_seats", ["designer", "executor"]),
+                ("allowed_operations", ["general_prompt"]),
+                ("trust_strategy", "trust_everything"),
+            )
+            for key, replacement in mutations:
+                value = deepcopy(baseline)
+                value["subscription_adapter"][key] = replacement
+                with self.subTest(provider=provider_id, key=key):
+                    with self.assertRaises(PROVIDERS.ProviderError):
+                        PROVIDERS.validate_provider(value, expected_id=provider_id)
+
+        baseline = PROVIDERS.load_provider("kimi-code")
+        for invalid_module in (None, [], {}):
+            value = deepcopy(baseline)
+            value["subscription_adapter"]["module"] = invalid_module
+            with self.subTest(module=invalid_module):
+                with self.assertRaisesRegex(
+                    PROVIDERS.ProviderError, "module is invalid"
+                ):
+                    PROVIDERS.validate_provider(value, expected_id="kimi-code")
+
+        for key, invalid in (
+            ("lane", []),
+            ("runtime_identity", {}),
+            ("auth", []),
+        ):
+            value = deepcopy(baseline)
+            value[key] = invalid
+            with self.subTest(key=key):
+                with self.assertRaises(PROVIDERS.ProviderError):
+                    PROVIDERS.validate_provider(value, expected_id="kimi-code")
+
+        value = deepcopy(baseline)
+        value["models"]["k3"]["supported_efforts"] = ["max", {}]
+        with self.assertRaises(PROVIDERS.ProviderError):
+            PROVIDERS.validate_provider(value, expected_id="kimi-code")
 
     def test_kimi_effort_is_explicit_and_never_clamped(self) -> None:
         provider = PROVIDERS.load_provider("openrouter")
@@ -98,9 +153,7 @@ class ExternalProviderTests(unittest.TestCase):
             PROVIDERS.validate_provider(value, expected_id="openrouter")
 
         value = deepcopy(baseline)
-        value["models"]["moonshotai/kimi-k3"][
-            "auto_compact_token_limit"
-        ] = 1_048_576
+        value["models"]["moonshotai/kimi-k3"]["auto_compact_token_limit"] = 1_048_576
         with self.assertRaisesRegex(PROVIDERS.ProviderError, "below"):
             PROVIDERS.validate_provider(value, expected_id="openrouter")
 
